@@ -5,12 +5,14 @@ import os
 from typing import Optional
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from recordwatch.simulator import simulate_points_probability
 
 
 app = FastAPI(title="RecordWatch API", version="0.1.0")
+app.mount("/ui", StaticFiles(directory="ui", html=True), name="ui")
 
 
 class ProbabilityRequest(BaseModel):
@@ -49,6 +51,27 @@ def probability(request: ProbabilityRequest) -> ProbabilityResponse:
         sims=request.sims,
     )
     return ProbabilityResponse(probability=probability_value)
+
+
+@app.get("/api/leader")
+def leader() -> dict[str, object]:
+    current_points = 61
+    remaining_possessions = 38
+    target_total = 70
+    probability_value = simulate_points_probability(
+        current_points=current_points,
+        remaining_possessions=remaining_possessions,
+        target_total=target_total,
+    )
+    return {
+        "game_score": "LAL 108 - BOS 104",
+        "quarter": 4,
+        "clock": "02:41",
+        "current_points": current_points,
+        "player_name": "Demo Player",
+        "target_total": target_total,
+        "probability": probability_value,
+    }
 
 
 def render_start_command() -> str:

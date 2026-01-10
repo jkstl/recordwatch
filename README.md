@@ -48,7 +48,7 @@ pip install -r requirements.txt
 python -m uvicorn api.app:app --host 0.0.0.0 --port 8000
 ```
 
-3. Open http://localhost:8000 in your browser (or http://localhost:8000/docs for Swagger UI).
+3. Open http://localhost:8000/ui in your browser (or http://localhost:8000/docs for Swagger UI).
 
 Substitution parsing details
 
@@ -99,3 +99,5 @@ Render deployment
 - Build command: `pip install -r requirements.txt`
 - Start command: `python -m uvicorn api.app:app --host 0.0.0.0 --port $PORT`
 - After deploy, use the Render service URL (e.g., `https://your-service.onrender.com/`) instead of `localhost`.
+  - UI: `https://your-service.onrender.com/ui`
+  - API docs: `https://your-service.onrender.com/docs`
