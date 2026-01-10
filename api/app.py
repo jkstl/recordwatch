@@ -32,6 +32,11 @@ def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"message": "RecordWatch API is running. See /docs for Swagger UI."}
+
+
 @app.post("/probability", response_model=ProbabilityResponse)
 def probability(request: ProbabilityRequest) -> ProbabilityResponse:
     probability_value = simulate_points_probability(
