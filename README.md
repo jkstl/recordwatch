@@ -64,6 +64,26 @@ Substitution parsing details
 	- feeds providing `person1Id` / `person2Id` where `person1Id` is entering and `person2Id` is leaving
 - The parser uses a name normalization heuristic to map player names to IDs it has seen earlier in the event stream. It's intentionally lightweight; if you have saved play-by-play JSONs we can refine patterns to match your data source precisely.
 
+Benchmarking
+
+1. Generate backtest results (example):
+
+```bash
+python -m recordwatch.backtest --input benchmarks/template_game_set.json --output backtest_results.json
+```
+
+2. Append the results to the benchmark history file:
+
+```bash
+python -m recordwatch.benchmark --results backtest_results.json --history benchmarks/history.jsonl --label "baseline"
+```
+
+3. Compare a new run to a baseline:
+
+```bash
+python -m recordwatch.benchmark --results new_backtest.json --baseline backtest_results.json --no-append
+```
+
 Development notes
 
 - Tests cover substitution parsing, the simulator, RAG retrieval, and a small backtest harness.
@@ -73,5 +93,3 @@ Development notes
 cd RecordWatch
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
-
-
