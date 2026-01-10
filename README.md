@@ -42,10 +42,10 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-2. Start the API + UI server:
+2. Start the API server:
 
 ```powershell
-python -m api.app
+uvicorn api.app:app --host 0.0.0.0 --port 8000
 ```
 
 3. Open http://localhost:8000 in your browser.
@@ -93,3 +93,8 @@ Development notes
 cd RecordWatch
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
+
+Render deployment
+
+- Build command: `pip install -r requirements.txt`
+- Start command: `uvicorn api.app:app --host 0.0.0.0 --port $PORT`
