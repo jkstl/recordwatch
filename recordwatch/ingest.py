@@ -4,8 +4,134 @@ This module provides a small utility to convert saved play-by-play events (list
 of dicts with keys like 'period','clock','personId','description','pointsTotal')
 into lightweight game-state snapshots useful for the simulator.
 """
-from typing import List, Dict, Any, Tuple
+from typing import Iterable, List, Dict, Any, Tuple
 import re
+
+
+_SUBSTITUTION_PATTERNS = [
+    r"(.+?) enters the game for (.+)",
+    r"(.+?) checked in for (.+)",
+    r"(.+?) replaces (.+)",
+    r"(.+?) in for (.+)",
+    r"(?:sub:)?\s*(.+?) for (.+)",
+    r"(.+?) enters the game",
+]
+
+
+def _clock_to_seconds(clock: str) -> int:
+    try:
+        m, s = clock.split(":")
+        return int(m) * 60 + int(s)
+    except Exception:
+        return 0
+
+
+def _game_seconds_remaining(clock: str, period: int) -> int:
+    if period <= 0:
+        return _clock_to_seconds(clock)
+    if period <= 4:
+        return _clock_to_seconds(clock) + (4 - period) * 12 * 60
+    return _clock_to_seconds(clock)
+
+
+def _parse_score(score: Any) -> Tuple[int | None, int | None]:
+    if isinstance(score, str) and "-" in score:
+        parts = score.split("-")
+        if len(parts) == 2:
+            try:
+                return int(parts[0].strip()), int(parts[1].strip())
+            except ValueError:
+                return None, None
+    return None, None
+
+
+def extract_play_by_play_events(pbp_payload: Any) -> List[Dict[str, Any]]:
+    if isinstance(pbp_payload, list):
+        return pbp_payload
+    if isinstance(pbp_payload, dict):
+        if "game" in pbp_payload and isinstance(pbp_payload["game"], dict):
+            actions = pbp_payload["game"].get("actions")
+            if isinstance(actions, list):
+                return actions
+        for key in ("plays", "data", "events", "actions"):
+            value = pbp_payload.get(key)
+            if isinstance(value, list):
+                return value
+    return []
+
+
+def normalize_play_by_play_event(event: Dict[str, Any]) -> Dict[str, Any]:
+    description = event.get("description") or event.get("actionDescription") or ""
+    period = event.get("period", 0) or 0
+    clock = event.get("clock", "0:00")
+    score_home = event.get("scoreHome")
+    score_away = event.get("scoreAway")
+    if score_home is None or score_away is None:
+        parsed_home, parsed_away = _parse_score(event.get("score"))
+        if score_home is None:
+            score_home = parsed_home
+        if score_away is None:
+            score_away = parsed_away
+
+    desc_lower = description.lower()
+    normalized = {
+        "event_id": event.get("eventId") or event.get("actionNumber") or event.get("actionId"),
+        "period": period,
+        "clock": clock,
+        "seconds_remaining": _game_seconds_remaining(clock, period),
+        "description": description,
+        "person1_id": event.get("person1Id"),
+        "person2_id": event.get("person2Id"),
+        "player_id": event.get("personId") or event.get("person1Id"),
+        "player_name": event.get("playerName") or event.get("player_name") or event.get("player") or event.get("person1Name"),
+        "points_total": event.get("pointsTotal"),
+        "score_home": score_home,
+        "score_away": score_away,
+        "event_type": event.get("eventType") or event.get("actionType") or "",
+        "is_made_shot": "makes" in desc_lower or "made" in desc_lower,
+        "is_missed_shot": "misses" in desc_lower or "missed" in desc_lower,
+        "is_turnover": "turnover" in desc_lower,
+        "is_free_throw": "free throw" in desc_lower,
+        "is_foul": "foul" in desc_lower,
+        "raw": event,
+    }
+    return normalized
+
+
+def normalize_play_by_play_events(events: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [normalize_play_by_play_event(ev) for ev in events]
+
+
+def extract_substitution(event: Dict[str, Any], name_to_id: Dict[str, int]) -> Tuple[int | None, int | None]:
+    def _norm(name: str) -> str:
+        return re.sub(r"[^a-z]", "", (name or "").lower())
+
+    p1 = event.get("person1_id") or event.get("person1Id")
+    p2 = event.get("person2_id") or event.get("person2Id")
+    description = event.get("description") or ""
+    if p1 and p2 and ("sub" in description.lower() or "enter" in description.lower() or "replace" in description.lower()):
+        return p1, p2
+
+    match = None
+    for pattern in _SUBSTITUTION_PATTERNS:
+        match = re.search(pattern, description, flags=re.IGNORECASE)
+        if match:
+            break
+
+    if not match:
+        return None, None
+
+    entering_name = match.group(1).strip() if match.lastindex and match.lastindex >= 1 else None
+    leaving_name = match.group(2).strip() if match.lastindex and match.lastindex >= 2 else None
+    entering_id = None
+    leaving_id = None
+    if entering_name and _norm(entering_name) in name_to_id:
+        entering_id = name_to_id[_norm(entering_name)]
+    if leaving_name and _norm(leaving_name) in name_to_id:
+        leaving_id = name_to_id[_norm(leaving_name)]
+    if event.get("player_id"):
+        entering_id = event.get("player_id")
+    return entering_id, leaving_id
 
 
 def parse_play_by_play_events(events: List[Dict[str, Any]], player_id: int, snapshot_times: List[int]) -> List[Dict[str, Any]]:
@@ -16,13 +142,6 @@ def parse_play_by_play_events(events: List[Dict[str, Any]], player_id: int, snap
     This is a lightweight parser and will work with saved outputs from the
     local `playbyplayv3` parser if those are converted to simple dicts.
     """
-    def clock_to_seconds(clock: str, period: int) -> int:
-        # clock format 'MM:SS' for the period; convert to game seconds remaining
-        try:
-            m, s = clock.split(":")
-            return int(m) * 60 + int(s)
-        except Exception:
-            return 0
 
     snapshots = []
     # accumulate player points and on-court set
@@ -38,11 +157,9 @@ def parse_play_by_play_events(events: List[Dict[str, Any]], player_id: int, snap
 
     # build a time-annotated list
     annotated = []
-    for ev in events:
-        clock = ev.get("clock", "0:00")
-        period = ev.get("period", 0)
-        sec = clock_to_seconds(clock, period) + (4 - period) * 12 * 60
-        annotated.append((sec, ev))
+    normalized_events = normalize_play_by_play_events(events)
+    for ev in normalized_events:
+        annotated.append((ev["seconds_remaining"], ev))
 
     # sort descending by seconds remaining
     annotated.sort(key=lambda x: x[0], reverse=True)
@@ -51,66 +168,24 @@ def parse_play_by_play_events(events: List[Dict[str, Any]], player_id: int, snap
     def _norm(name: str) -> str:
         return re.sub(r"[^a-z]", "", (name or "").lower())
 
-    # common regex patterns to capture entering/leaving names in descriptions
-    patterns = [
-        r"(.+?) enters the game for (.+)",
-        r"(.+?) checked in for (.+)",
-        r"(.+?) replaces (.+)",
-        r"(.+?) in for (.+)",
-        r"(?:sub:)?\s*(.+?) for (.+)",
-        r"(.+?) enters the game",  # fallback: only entering name
-    ]
-
     for sec, ev in annotated:
         # collect name->id mapping from events when possible
-        pid = ev.get("personId") or ev.get("person1Id")
-        pname = ev.get("playerName") or ev.get("player_name") or ev.get("player") or ev.get("person1Name")
+        pid = ev.get("player_id")
+        pname = ev.get("player_name")
         if pid and pname:
             name_to_id[_norm(pname)] = pid
 
-        # Prefer explicit substitution fields if present (common in some feeds)
-        p1 = ev.get("person1Id")
-        p2 = ev.get("person2Id")
-        desc = (ev.get("description") or "")
-        ldesc = desc.lower()
-        if p1 and p2 and ("sub" in ldesc or "enter" in ldesc or "replace" in ldesc):
-            # assume person1Id is entering, person2Id is leaving
-            on_court.add(p1)
-            if p2 in on_court:
-                on_court.remove(p2)
-        else:
-            # try regex patterns on description to extract names
-            m = None
-            for pat in patterns:
-                m = re.search(pat, desc, flags=re.IGNORECASE)
-                if m:
-                    break
+        entering_id, leaving_id = extract_substitution(ev, name_to_id)
+        if entering_id:
+            on_court.add(entering_id)
+        if leaving_id and leaving_id in on_court:
+            on_court.remove(leaving_id)
 
-            if m:
-                entering_name = m.group(1).strip() if m.lastindex >= 1 else None
-                leaving_name = m.group(2).strip() if m.lastindex >= 2 else None
-                entering_id = None
-                leaving_id = None
-                # try to resolve by normalized name
-                if entering_name and _norm(entering_name) in name_to_id:
-                    entering_id = name_to_id[_norm(entering_name)]
-                if leaving_name and _norm(leaving_name) in name_to_id:
-                    leaving_id = name_to_id[_norm(leaving_name)]
-                # if event has a personId and pattern ambiguous, prefer that as entering actor
-                if ev.get("personId"):
-                    entering_id = ev.get("personId")
-                if entering_id:
-                    on_court.add(entering_id)
-                if leaving_id and leaving_id in on_court:
-                    on_court.remove(leaving_id)
-        # update points
-        pts_total = ev.get("pointsTotal")
-        # prefer explicit personId if present
-        pid = ev.get("personId")
+        pts_total = ev.get("points_total")
+        pid = ev.get("player_id")
         if pid == player_id and isinstance(pts_total, int):
             player_points = pts_total
         else:
-            # some datasets include playerName and pointsTotal together; check mapping
             if isinstance(pts_total, int) and pname and _norm(pname) in name_to_id and name_to_id[_norm(pname)] == player_id:
                 player_points = pts_total
 
