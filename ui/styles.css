@@ -1,0 +1,22 @@
+:root{
+  --bg:#0f1724;
+  --card:#0b1220;
+  --muted:#94a3b8;
+  --accent:#60a5fa;
+  --glass: rgba(255,255,255,0.04);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#071029 0%,#071a2a 100%);color:#e6eef8}
+.page{max-width:980px;margin:32px auto;padding:20px}
+.header h1{margin:0 0 16px;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+.outer-card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 24px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+.game-info{font-size:14px;color:var(--muted);margin-bottom:8px}
+.probability{font-size:18px;color:var(--accent);font-weight:700;text-align:center;margin-bottom:12px}
+.inner-card{background:var(--glass);padding:20px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.stat-value{font-size:56px;font-weight:800;line-height:1}
+.player-name{font-size:16px;color:var(--muted);margin-top:6px}
+.side{background:transparent;color:var(--muted);padding:8px}
+.note{background:rgba(255,255,255,0.03);padding:12px;border-radius:8px}
+
+@media (max-width:780px){.grid{grid-template-columns:1fr;}}
