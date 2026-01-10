@@ -45,6 +45,16 @@ def _parse_score(score: Any) -> Tuple[int | None, int | None]:
     return None, None
 
 
+def _coerce_score(value: Any) -> int | None:
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.isdigit():
+            return int(stripped)
+    return None
+
+
 def extract_play_by_play_events(pbp_payload: Any) -> List[Dict[str, Any]]:
     if isinstance(pbp_payload, list):
         return pbp_payload
@@ -64,8 +74,8 @@ def normalize_play_by_play_event(event: Dict[str, Any]) -> Dict[str, Any]:
     description = event.get("description") or event.get("actionDescription") or ""
     period = event.get("period", 0) or 0
     clock = event.get("clock", "0:00")
-    score_home = event.get("scoreHome")
-    score_away = event.get("scoreAway")
+    score_home = _coerce_score(event.get("scoreHome"))
+    score_away = _coerce_score(event.get("scoreAway"))
     if score_home is None or score_away is None:
         parsed_home, parsed_away = _parse_score(event.get("score"))
         if score_home is None:
