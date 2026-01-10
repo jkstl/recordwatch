@@ -12,7 +12,8 @@ from .ingest import (
     normalize_play_by_play_events,
 )
 from .nba_client import NBAClient
-from .simulator import simulate_points_probability
+from .models import PlayerPossessionRates
+from .simulator import ContextTuning, GameContext, simulate_points_probability
 
 
 @dataclass
@@ -89,6 +90,8 @@ def stream_probability_updates(
     player_usage: float = 0.20,
     p_make_on_attempt: float = 0.45,
     attempt_three_prob: float = 0.35,
+    player_rates: PlayerPossessionRates | None = None,
+    context_tuning: ContextTuning | None = None,
     sims: int = 20000,
 ) -> Iterator[Dict[str, object]]:
     """Yield timestamped probability updates for a live game.
@@ -123,6 +126,11 @@ def stream_probability_updates(
             seconds_remaining = int(normalized_events[0].get("seconds_remaining") or 0)
 
         remaining_possessions = estimate_remaining_possessions(seconds_remaining)
+        context = GameContext(
+            score_margin=state.score_margin,
+            seconds_remaining=seconds_remaining,
+            on_court_player_ids=tuple(state.on_court_player_ids),
+        )
         probability = simulate_points_probability(
             current_points=state.get_player_points(player_id),
             remaining_possessions=remaining_possessions,
@@ -130,6 +138,9 @@ def stream_probability_updates(
             player_usage=player_usage,
             p_make_on_attempt=p_make_on_attempt,
             attempt_three_prob=attempt_three_prob,
+            player_rates=player_rates,
+            context=context,
+            context_tuning=context_tuning,
             sims=sims,
         )
 
